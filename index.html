@@ -4,57 +4,81 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tibbiy Klinika Mutaxassislari Qabuliga Yozilish</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
-    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Lokal kutubxonalar: internet bo'lsa ham, bo'lmasa ham ishlaydi -->
+    <script src="/vendor/tailwind-browser.js"></script>
+    <script src="/vendor/react.development.js"></script>
+    <script src="/vendor/react-dom.development.js"></script>
+    <script src="/vendor/babel.min.js"></script>
+
+    <!-- Zaxira uslublar (Tailwind yuklanmasa ham sahifa chiroyli ko'rinishi uchun) -->
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; margin: 0; padding: 24px; color: #1e293b; }
+        .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+        input, select, button { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #cbd5e1; margin-bottom: 10px; box-sizing: border-box; }
+        button { background: #1d4ed8; color: #fff; font-weight: 600; border: none; cursor: pointer; }
+        button:hover { background: #1e40af; }
+    </style>
 </head>
 <body class="bg-slate-100 min-h-screen p-6 text-slate-800">
     <div id="root"></div>
 
     <script type="text/babel">
         const { useState, useEffect } = React;
+        const API_URL = '';
 
-        const API_URL = 'http://localhost:3000';
-
-        const fallbackDoctors = [
+        const initialDoctors = [
             { id: 1, name: 'Dr. Alisher Karimov', specialization: 'Kardiolog', room: '101' },
             { id: 2, name: 'Dr. Gulchehra Aliyeva', specialization: 'Terapevt', room: '102' },
             { id: 3, name: 'Dr. Jasur Baxtiyorov', specialization: 'Neuropatolog', room: '103' },
-            { id: 4, name: 'Dr. Xolbotayeva Sevinch', specialization: 'Terapevt', room: '104' }
+            { id: 4, name: "Dr. Xolbo'tayeva Sevinch", specialization: 'Terapevt', room: '104' }
         ];
 
-        const fallbackAppointments = [
+        const initialAppointments = [
             { id: 1, patientName: 'Malika Karimova', doctorId: 1, date: '2026-06-15', time: '10:00' }
         ];
 
         function App() {
-            const [doctors, setDoctors] = useState(fallbackDoctors);
-            const [appointments, setAppointments] = useState(fallbackAppointments);
+            const [doctors, setDoctors] = useState(initialDoctors);
+            const [appointments, setAppointments] = useState(initialAppointments);
             const [patientName, setPatientName] = useState('');
             const [doctorId, setDoctorId] = useState('');
             const [date, setDate] = useState('');
             const [time, setTime] = useState('');
             const [statusMsg, setStatusMsg] = useState('');
+            const [isError, setIsError] = useState(false);
 
             useEffect(() => {
                 fetch(`${API_URL}/api/doctors`)
                     .then(res => res.json())
-                    .then(data => { if (Array.isArray(data) && data.length) setDoctors(data); })
+                    .then(data => {
+                        if (Array.isArray(data) && data.length) setDoctors(data);
+                    })
                     .catch(() => {});
 
                 fetch(`${API_URL}/api/appointments`)
                     .then(res => res.json())
-                    .then(data => { if (Array.isArray(data) && data.length) setAppointments(data); })
+                    .then(data => {
+                        if (Array.isArray(data) && data.length) setAppointments(data);
+                    })
                     .catch(() => {});
             }, []);
 
+            const showMessage = (msg, error = false) => {
+                setStatusMsg(msg);
+                setIsError(error);
+                setTimeout(() => {
+                    setStatusMsg('');
+                    setIsError(false);
+                }, 3000);
+            };
+
             const handleSubmit = async (e) => {
                 e.preventDefault();
-                if (!patientName || !doctorId || !date || !time) return;
+                if (!patientName.trim() || !doctorId || !date || !time) return;
 
                 const payload = {
-                    patientName,
+                    patientName: patientName.trim(),
                     doctorId: Number(doctorId),
                     date,
                     time
@@ -66,46 +90,57 @@
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(payload)
                     });
-                    if (res.ok) {
-                        const created = await res.json();
-                        setAppointments(prev => [...prev, created]);
-                    } else {
-                        setAppointments(prev => [...prev, { id: prev.length + 1, ...payload }]);
+
+                    const data = await res.json();
+
+                    if (!res.ok) {
+                        showMessage(data.message || "Bu vaqt allaqachon band qilingan!", true);
+                        return;
                     }
+
+                    setAppointments(prev => [...prev, data]);
+                    showMessage("Qabul muvaffaqiyatli ro'yxatga olindi!", false);
                 } catch {
+                    // Agar server bilan aloqa uzilsa ham lokal tekshiruv ishlaydi
+                    const duplicate = appointments.some(
+                        a => Number(a.doctorId) === payload.doctorId && a.date === payload.date && a.time === payload.time
+                    );
+                    if (duplicate) {
+                        showMessage("Bu vaqt allaqachon band qilingan!", true);
+                        return;
+                    }
                     setAppointments(prev => [...prev, { id: prev.length + 1, ...payload }]);
+                    showMessage("Qabul muvaffaqiyatli ro'yxatga olindi!", false);
                 }
 
                 setPatientName('');
                 setDoctorId('');
                 setDate('');
                 setTime('');
-                setStatusMsg('Qabul muvaffaqiyatli ro‘yxatga olindi!');
-                setTimeout(() => setStatusMsg(''), 3000);
             };
 
             const getDoctorName = (id) => {
                 const found = doctors.find(d => Number(d.id) === Number(id));
-                return found ? `${found.name} (${found.specialization})` : "Noma'lum mutaxassis";
+                return found ? `${found.name} (${found.specialization}) - Xona ${found.room}` : "Noma'lum mutaxassis";
             };
 
             return (
-                <div className="max-w-5xl mx-auto bg-white rounded-2xl shadow-md p-6 md:p-8">
+                <div className="max-w-5xl mx-auto bg-white rounded-2xl shadow-md p-6 md:p-8 card">
                     <h1 className="text-2xl md:text-3xl font-bold text-center text-blue-700 mb-8">
-                        🏥 Tibbiy Klinika Mutaxassislari Qabuliga Yozilish
+                        Tibbiy Klinika Mutaxassislari Qabuliga Yozilish
                     </h1>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                         <div className="space-y-6">
                             <div>
                                 <h2 className="text-xl font-semibold mb-3 text-slate-700">
-                                    👨‍⚕️ Mavjud Mutaxassislar
+                                    Mavjud Mutaxassislar
                                 </h2>
                                 <div className="space-y-2.5">
                                     {doctors.map(doc => (
                                         <div
                                             key={doc.id}
-                                            className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex justify-between items-center"
+                                            className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex justify-between items-center card"
                                         >
                                             <div>
                                                 <p className="font-semibold text-slate-900">{doc.name}</p>
@@ -121,9 +156,9 @@
 
                             <div>
                                 <h2 className="text-xl font-semibold mb-3 text-slate-700">
-                                    📅 Qabulga Yozilish
+                                    Qabulga Yozilish
                                 </h2>
-                                <form onSubmit={handleSubmit} className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                                <form onSubmit={handleSubmit} className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200 card">
                                     <input
                                         type="text"
                                         placeholder="Bemor F.I.Sh."
@@ -141,7 +176,7 @@
                                         <option value="">Mutaxassisni tanlang</option>
                                         {doctors.map(doc => (
                                             <option key={doc.id} value={doc.id}>
-                                                {doc.name} — {doc.specialization}
+                                                {doc.name} ({doc.specialization})
                                             </option>
                                         ))}
                                     </select>
@@ -168,7 +203,7 @@
                                         Qabulni Band Qilish
                                     </button>
                                     {statusMsg && (
-                                        <p className="text-sm text-emerald-700 font-medium text-center">
+                                        <p className={`text-sm font-medium text-center ${isError ? 'text-red-600' : 'text-emerald-700'}`}>
                                             {statusMsg}
                                         </p>
                                     )}
@@ -178,13 +213,13 @@
 
                         <div>
                             <h2 className="text-xl font-semibold mb-3 text-slate-700">
-                                📋 Faol Qabullar Ro‘yxati
+                                Faol Qabullar Ro'yxati
                             </h2>
                             <ul className="space-y-3">
                                 {appointments.map(app => (
                                     <li
                                         key={app.id}
-                                        className="p-4 rounded-xl border border-slate-200 bg-white shadow-sm"
+                                        className="p-4 rounded-xl border border-slate-200 bg-white shadow-sm card"
                                     >
                                         <p className="font-semibold text-slate-900">{app.patientName}</p>
                                         <p className="text-sm text-blue-700 mt-0.5">{getDoctorName(app.doctorId)}</p>
